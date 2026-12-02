@@ -62,10 +62,7 @@ installing the package.
 
 ```pwsh
 cd src
-python -m ocr_embed all `
-    --input-pdf ..\experiment\20261201_物件説明.pdf `
-    --work-dir ..\experiment\prod_smoke\work `
-    --output-dir ..\experiment\prod_smoke\out
+python -m ocr_embed all --input-pdf path-to-the.pdf
 ```
 
 ### 4.2. Full run with DeepSeek (API key from an environment variable)
@@ -76,10 +73,7 @@ $secure = Read-Host "DeepSeek API key" -AsSecureString
 $env:DEEPSEEK_API_KEY = [System.Net.NetworkCredential]::new("", $secure).Password
 
 cd src
-python -m ocr_embed all `
-    --engine deepseek `
-    --ocr-purpose rich_layout_recognition `
-    --input-pdf ..\experiment\20261201_物件説明.pdf
+python -m ocr_embed all --engine deepseek --ocr-purpose rich_layout_recognition --input-pdf path-to-the.pdf
 ```
 
 ## 5. Command Reference
