@@ -1,0 +1,277 @@
+# Transparent Text Embedding Tool for Scanned PDFs
+
+This tool runs OCR on PDFs made of scanned images and overlays the recognized
+text as **invisible text** (PDF text rendering mode 3), producing PDFs that can
+be searched and copied from. The production implementation is the Python
+package `ocr_embed` under `src/`.
+
+## 1. Overview
+
+Processing is split into two stages.
+
+```mermaid
+flowchart LR
+    A[PDF] -->|extract| B[OCR JSON]
+    A -->|embed| C[searchable PDF]
+    B -->|embed| C
+    C -->|verify| D[verification report]
+```
+
+| Command | Description |
+| --- | --- |
+| `extract` | Runs OCR and writes the text and bounding boxes to JSON |
+| `embed` | Embeds a transparent text layer using the OCR JSON and the source PDF |
+| `all` | Runs `extract` followed by `embed` |
+| `verify` | Checks that the appearance is unchanged, and that text extraction and search work |
+
+`embed` needs only the OCR JSON and the source PDF; it does not depend on the
+rendered images. Because the intermediate JSON can be saved and reused, OCR and
+embedding can run in different environments.
+
+## 2. Supported Engines
+
+| Engine | Method | Boxes | Use case |
+| --- | --- | --- | --- |
+| `tesseract` | Local OCR | Line-level | Offline, free |
+| `deepseek` | DeepSeek OCR API | Grounding (0–1000 normalized) | High accuracy, tables, multiple languages |
+
+## 3. Requirements
+
+- Python 3.10 or later
+- [PyMuPDF](https://pymupdf.readthedocs.io/) (`pymupdf`)
+- Tesseract 5 (only for the `tesseract` engine; `jpn.traineddata` is required)
+- `requests` (only for the `deepseek` engine)
+
+```pwsh
+# Package itself (includes PyMuPDF)
+python -m pip install -e src
+
+# Also install the DeepSeek engine
+python -m pip install -e "src[deepseek]"
+
+# Tesseract (conda-forge example, includes the jpn data)
+conda install -c conda-forge tesseract
+```
+
+You can also run `python -m ocr_embed` from the `src` directory without
+installing the package.
+
+## 4. Quick Start
+
+### 4.1. Full run with Tesseract
+
+```pwsh
+cd src
+python -m ocr_embed all `
+    --input-pdf ..\experiment\20261201_物件説明.pdf `
+    --work-dir ..\experiment\prod_smoke\work `
+    --output-dir ..\experiment\prod_smoke\out
+```
+
+### 4.2. Full run with DeepSeek (API key from an environment variable)
+
+```pwsh
+# Enter the value in the terminal (do not save it in chats or the repository)
+$secure = Read-Host "DeepSeek API key" -AsSecureString
+$env:DEEPSEEK_API_KEY = [System.Net.NetworkCredential]::new("", $secure).Password
+
+cd src
+python -m ocr_embed all `
+    --engine deepseek `
+    --ocr-purpose rich_layout_recognition `
+    --input-pdf ..\experiment\20261201_物件説明.pdf
+```
+
+## 5. Command Reference
+
+### 5.1. `extract`
+
+```text
+ocr-embed extract --input-pdf PATH [--engine tesseract|deepseek] [options]
+
+Common:
+  --input-pdf PATH      Input PDF (required)
+  --json PATH           OCR JSON (default: <work-dir>/<input-stem>.ocr.json)
+  --work-dir PATH       Output directory for page images and JSON (default: ./work)
+
+Tesseract:
+  --dpi INT             OCR resolution (default: 300)
+  --lang STR            Language (default: jpn)
+  --psm INT             Page segmentation mode (default: 3)
+  --min-conf FLOAT      Minimum confidence for a line
+  --tesseract PATH      tesseract executable
+  --tessdata-dir PATH   tessdata directory
+
+DeepSeek:
+  --api-base URL        API base URL (default: https://api.deepseek.com)
+  --api-key-env NAME    Environment variable holding the API key (default: DEEPSEEK_API_KEY)
+  --api-key-file PATH   Key file
+  --api-key STR         API key (not recommended; may be left in shell history)
+  --ocr-purpose P       text_recognition / rich_layout_recognition
+  --ocr-response PATH   Replay a saved response (no API key needed)
+  --save-response PATH  Save the raw response here
+  --bands N             Split the page into N horizontal bands (default: 1)
+  --band-dpi INT        Resolution of band images (default: 200)
+  --band-overlap INT    Overlap between adjacent bands (default: 40 px)
+  --retries INT         Retries for transient API failures (default: 3)
+  --timeout FLOAT       API read timeout in seconds (default: 240)
+```
+
+### 5.2. `embed`
+
+```text
+ocr-embed embed --input-pdf PATH --json PATH [options]
+
+  --output-pdf PATH     Output PDF (default: <output-dir>/<input-stem>_searchable.pdf)
+  --output-dir PATH     Output directory (default: ./out)
+  --debug               Draw visible red text instead of invisible text (for position checks)
+  --baseline-ratio F    Baseline position (default: 0.85)
+  --font-scale F        Font size multiplier (default: 1.0)
+  --min-scale F         Lower bound of the horizontal scale (default: 0.2)
+  --max-scale F         Upper bound of the horizontal scale (default: 5.0)
+  --max-font-size PT    Font size cap (default: 30; 0 means unlimited)
+  --font-file PATH      Embedded font (default: bundled CJK font)
+  --force               Overwrite an existing output PDF
+```
+
+### 5.3. `all`
+
+Accepts the options of both `extract` and `embed`.
+
+```pwsh
+python -m ocr_embed all --input-pdf input.pdf --engine deepseek --bands 3
+```
+
+### 5.4. `verify`
+
+```text
+ocr-embed verify --source-pdf PATH --searchable-pdf PATH --ocr-json PATH [options]
+
+  --report-json PATH    Report output path (default: <searchable-stem>.verify.json)
+  --dpi INT             Comparison resolution (default: 100)
+  --pixel-tolerance F   Allowed fraction of differing pixels (default: 0.002)
+  --num-search-terms N  Number of search terms per page (default: 5)
+```
+
+Exit codes are `0` (OK), `2` (verification failed), and `1` (runtime error).
+
+## 6. DeepSeek OCR API
+
+- Endpoint: `POST https://api.deepseek.com/v1/tools/ocr`
+- Request: `multipart/form-data` with `file` and `purpose`
+  (`text_recognition` / `rich_layout_recognition`).
+- Boxes in the response use the form
+  `<｜ref｜>text<｜/ref｜><｜box｜>[[x1,y1,x2,y2]]<｜/box｜>`, with coordinates
+  normalized to 0–1000 from the top-left origin. (The real API uses
+  full-width vertical bars, and the text follows `</box>`.)
+- A table region may come back as a single box with an HTML table. This
+  implementation splits the HTML into rows and cells and distributes them
+  proportionally within the table box (an approximation).
+- On dense pages, `--bands 3` splits the page into horizontal bands, which makes
+  output-length truncation less likely.
+- A warning is emitted when the response `finish_reason` is `length`.
+
+The API key is read from the `DEEPSEEK_API_KEY` environment variable (change it
+with `--api-key-env`). `--api-key-file` is also available. The key is never
+written to logs or JSON.
+
+## 7. OCR JSON Schema
+
+```json
+{
+  "schema_version": "1.0",
+  "source_pdf": "C:/.../input.pdf",
+  "engine": "tesseract",
+  "engine_version": "tesseract 5.5.5",
+  "dpi": 300,
+  "pages": [
+    {
+      "page_index": 0,
+      "rotation": 180,
+      "image_width": 3507,
+      "image_height": 2479,
+      "items": [
+        {"text": "確認書", "x": 1020, "y": 240, "width": 440, "height": 95, "conf": 88.5}
+      ]
+    }
+  ]
+}
+```
+
+- `items[].x/y/width/height` are pixel coordinates in the OCR image (top-left
+  origin).
+- DeepSeek's normalized coordinates are recorded with
+  `image_width = image_height = 1000`.
+- `page_index` must be contiguous starting from 0.
+- `embed` validates the schema and fails with an explanatory message when it is
+  invalid.
+
+## 8. How It Works
+
+- Before embedding, `Page.remove_rotation()` normalizes `/Rotate` so display
+  coordinates can be used as-is (the visual appearance is preserved).
+- Pixel-to-PDF-point conversion is as follows, where $W_{\mathrm{pt}}$ and
+  $H_{\mathrm{pt}}$ are the page dimensions and $W_{\mathrm{px}}$ and
+  $H_{\mathrm{px}}$ are the image dimensions.
+
+$$
+x_{\mathrm{pt}} = x_{\mathrm{px}} \cdot \frac{W_{\mathrm{pt}}}{W_{\mathrm{px}}}, \qquad
+y_{\mathrm{pt}} = y_{\mathrm{px}} \cdot \frac{H_{\mathrm{pt}}}{H_{\mathrm{px}}}
+$$
+
+- The font size follows the line box height, the baseline sits at top + height ×
+  0.85, and the horizontal extent is fitted to the box width with a `morph`
+  matrix. `--max-font-size` caps extremely tall boxes.
+- The embedded font is subset, and the PDF is saved atomically (temporary file,
+  then rename).
+
+## 9. Directory Layout
+
+```text
+.
+├── docs/             # reference material
+├── experiment/       # verification, comparison, and measurement data
+├── src/              # production implementation (ocr_embed package)
+│   ├── pyproject.toml
+│   ├── ocr_embed/
+│   └── tests/
+└── src_trial/        # prototype (single script)
+```
+
+## 10. Development
+
+```pwsh
+cd src
+python -m unittest discover -s tests -t . -v
+```
+
+Main modules:
+
+| Module | Role |
+| --- | --- |
+| `ocr_embed/models.py` | Schema, validation, and JSON I/O |
+| `ocr_embed/engines/tesseract.py` | Tesseract engine |
+| `ocr_embed/engines/deepseek.py` | DeepSeek engine (API, band splitting, retries) |
+| `ocr_embed/engines/deepseek_parsing.py` | Token, table, and duplicate parsing |
+| `ocr_embed/embedding.py` | Transparent text embedding |
+| `ocr_embed/verification.py` | Verification |
+| `ocr_embed/cli.py` | Subcommand CLI |
+
+## 11. Limitations and Caveats
+
+- DeepSeek table cell boxes are proportional approximations. If exact per-cell
+  boxes are required, additional processing is needed, such as cropping each
+  table region and re-running recognition on it.
+- Pages with many tiny characters, such as maps, are affected by the OCR output
+  length limit.
+- The DeepSeek API limits are 100 MiB / 1,000 pages / 180 seconds. Pay attention
+  to usage fees and rate limits.
+- PyMuPDF is licensed under AGPLv3. Check the license terms before
+  redistributing or using it commercially.
+
+## 12. Relationship to the Prototype
+
+`src_trial/` is a single-script prototype created before the production
+implementation. Its CLI option names and processing are broadly the same, but
+the production version adds schema validation, atomic saves, retries, and
+subcommands.

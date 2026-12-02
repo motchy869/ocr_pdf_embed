@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ocr-embed"
+version = "1.0.0"
+description = "Embed invisible OCR text layers into scanned PDFs using Tesseract or DeepSeek OCR."
+requires-python = ">=3.10"
+dependencies = ["pymupdf>=1.24"]
+
+[project.optional-dependencies]
+deepseek = ["requests>=2.31"]
+
+[project.scripts]
+ocr-embed = "ocr_embed.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ocr_embed*"]
