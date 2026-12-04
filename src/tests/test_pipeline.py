@@ -22,6 +22,7 @@ class FakeEngine:
         self.document = document
 
     def extract(self, input_pdf: Path, pages_dir: Path) -> OcrDocument:
+        del input_pdf, pages_dir  # The stub returns a fixed document.
         return self.document
 
 

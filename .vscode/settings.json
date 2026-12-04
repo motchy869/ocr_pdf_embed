@@ -3,8 +3,14 @@
     "python-envs.defaultPackageManager": "ms-python.python:conda",
     "cSpell.words": [
         "deepseek",
+        "fontbuffer",
+        "fontfile",
+        "fontname",
+        "fontsize",
+        "getpid",
         "pymupdf",
         "pyproject",
+        "subsetting",
         "tessdata",
         "traineddata"
     ]

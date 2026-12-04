@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pymupdf
 
@@ -91,7 +91,8 @@ def verify_documents(
                 total = max(len(src_pix.samples), 1)
                 diff_ratio = num_diff / total
 
-                text = out[index].get_text("text").strip()
+                # PyMuPDF is unannotated; get_text("text") always returns str.
+                text = cast(str, out[index].get_text("text")).strip()
                 terms = collect_search_terms(document, index, options.num_search_terms)
                 hits = {term: search_hits(out[index], term) for term in terms}
                 found = sum(1 for count in hits.values() if count > 0)

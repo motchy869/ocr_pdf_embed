@@ -182,7 +182,8 @@ def _insert_page_items(
         fontsize = height_pt * options.font_scale
         if options.max_font_size > 0:
             fontsize = min(fontsize, options.max_font_size)
-        natural_width = font.text_length(text, fontsize=fontsize)
+        # PyMuPDF accepts fractional sizes even though its inferred type is int.
+        natural_width = font.text_length(text, fontsize=fontsize)  # type: ignore[arg-type]
         if natural_width <= 0:
             skipped += 1
             continue
