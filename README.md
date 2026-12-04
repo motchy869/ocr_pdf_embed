@@ -42,7 +42,10 @@ embedding can run in different environments.
 - Tesseract 5 (only for the `tesseract` engine; `jpn.traineddata` is required)
 - `requests` (only for the `deepseek` engine)
 
-```pwsh
+The pip and conda commands below work in both bash (Linux) and PowerShell
+(Windows). The `apt` command is the Ubuntu/Debian-only alternative.
+
+```bash
 # Package itself (includes PyMuPDF)
 python -m pip install -e src
 
@@ -51,6 +54,9 @@ python -m pip install -e "src[deepseek]"
 
 # Tesseract (conda-forge example, includes the jpn data)
 conda install -c conda-forge tesseract
+
+# Ubuntu/Debian alternative (includes the Japanese language data)
+sudo apt install tesseract-ocr tesseract-ocr-jpn
 ```
 
 You can also run `python -m ocr_embed` from the `src` directory without
@@ -60,21 +66,43 @@ installing the package.
 
 ### 4.1. Full run with Tesseract
 
-```pwsh
+```bash
 cd src
 python -m ocr_embed all --input-pdf path-to-the.pdf
 ```
 
 ### 4.2. Full run with DeepSeek (API key from an environment variable)
 
+Set `DEEPSEEK_API_KEY` in the current terminal, then run the command from
+`src`. The key is kept in memory and is not written to the repository.
+
+#### Linux (bash)
+
+```bash
+# Read the key without echoing it (do not save it in chats or the repository)
+printf "DeepSeek API key: "
+read -r -s DEEPSEEK_API_KEY
+printf "\n"
+export DEEPSEEK_API_KEY
+
+cd src
+python -m ocr_embed all --engine deepseek --ocr-purpose rich_layout_recognition --input-pdf path-to-the.pdf
+```
+
+#### Windows (PowerShell)
+
 ```pwsh
-# Enter the value in the terminal (do not save it in chats or the repository)
+# Read the key without echoing it (do not save it in chats or the repository)
 $secure = Read-Host "DeepSeek API key" -AsSecureString
 $env:DEEPSEEK_API_KEY = [System.Net.NetworkCredential]::new("", $secure).Password
 
 cd src
 python -m ocr_embed all --engine deepseek --ocr-purpose rich_layout_recognition --input-pdf path-to-the.pdf
 ```
+
+`export` applies only to the current terminal session. For non-interactive
+runs, `--api-key-file` avoids the environment variable; on Linux, create the
+file with mode `600` (for example, `chmod 600 ~/.deepseek_api_key`).
 
 ## 5. Command Reference
 
@@ -132,7 +160,7 @@ ocr-embed embed --input-pdf PATH --json PATH [options]
 
 Accepts the options of both `extract` and `embed`.
 
-```pwsh
+```bash
 python -m ocr_embed all --input-pdf input.pdf --engine deepseek --bands 3
 ```
 
@@ -167,7 +195,7 @@ Exit codes are `0` (OK), `2` (verification failed), and `1` (runtime error).
 
 The API key is read from the `DEEPSEEK_API_KEY` environment variable (change it
 with `--api-key-env`). `--api-key-file` is also available. The key is never
-written to logs or JSON.
+written to logs or JSON. See Section 4.2 for Linux and Windows setup examples.
 
 ## 7. OCR JSON Schema
 
@@ -234,7 +262,7 @@ $$
 
 ## 10. Development
 
-```pwsh
+```bash
 cd src
 python -m unittest discover -s tests -t . -v
 ```
