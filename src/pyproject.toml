@@ -7,7 +7,7 @@ name = "ocr-embed"
 version = "1.0.0"
 description = "Embed invisible OCR text layers into scanned PDFs using Tesseract or DeepSeek OCR."
 requires-python = ">=3.10"
-dependencies = ["pymupdf>=1.24"]
+dependencies = ["pymupdf>=1.24", "fonttools>=4.40"]
 
 [project.optional-dependencies]
 deepseek = ["requests>=2.31"]

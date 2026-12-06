@@ -33,12 +33,13 @@ embedding can run in different environments.
 | Engine | Method | Boxes | Use case |
 | --- | --- | --- | --- |
 | `tesseract` | Local OCR | Line-level | Offline, free |
-| `deepseek` | DeepSeek OCR API | Grounding (0–1000 normalized) | High accuracy, tables, multiple languages |
+| `deepseek` | DeepSeek OCR API | Grounding boxes (block-level, 0–1000 normalized) | High accuracy, tables, multiple languages |
 
 ## 3. Requirements
 
 - Python 3.10 or later
 - [PyMuPDF](https://pymupdf.readthedocs.io/) (`pymupdf`)
+- FontTools (`fonttools`; subsets the embedded CJK font)
 - Tesseract 5 (only for the `tesseract` engine; `jpn.traineddata` is required)
 - `requests` (only for the `deepseek` engine)
 
@@ -241,9 +242,15 @@ x_{\mathrm{pt}} = x_{\mathrm{px}} \cdot \frac{W_{\mathrm{pt}}}{W_{\mathrm{px}}},
 y_{\mathrm{pt}} = y_{\mathrm{px}} \cdot \frac{H_{\mathrm{pt}}}{H_{\mathrm{px}}}
 $$
 
-- The font size follows the line box height, the baseline sits at top + height ×
-  0.85, and the horizontal extent is fitted to the box width with a `morph`
-  matrix. `--max-font-size` caps extremely tall boxes.
+- Single-line spans derive the font size from the line box height, place the
+  baseline at top + height × 0.85, and fit the horizontal extent to the box
+  width with a `morph` matrix.
+- Multi-line blocks (DeepSeek `rich_layout_recognition` returns paragraph-level
+  boxes) are reflowed: the font size and line count are estimated from the box
+  width and height, the text is wrapped at the box width, and each line gets
+  its own baseline. `--max-font-size` caps extremely tall boxes.
+- Compatibility ideographs in the font's `/ToUnicode` CMap are normalized to
+  their canonical forms so that text extraction and search work.
 - The embedded font is subset, and the PDF is saved atomically (temporary file,
   then rename).
 
@@ -284,6 +291,9 @@ Main modules:
 - DeepSeek table cell boxes are proportional approximations. If exact per-cell
   boxes are required, additional processing is needed, such as cropping each
   table region and re-running recognition on it.
+- For paragraph-level DeepSeek boxes, line breaks are estimated from the box
+  width and height. With `--debug`, the red overlay may therefore not match the
+  scanned text line for line.
 - Pages with many tiny characters, such as maps, are affected by the OCR output
   length limit.
 - The DeepSeek API limits are 100 MiB / 1,000 pages / 180 seconds. Pay attention
