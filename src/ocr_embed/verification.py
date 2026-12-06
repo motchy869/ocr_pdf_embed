@@ -13,7 +13,7 @@ from ocr_embed.config import (
     DEFAULT_PIXEL_TOLERANCE,
     DEFAULT_SEARCH_TERMS,
     DEFAULT_VERIFY_DPI,
-    SEARCH_PREFIX_LEN,
+    SEARCH_PREFIX_LENGTHS,
 )
 from ocr_embed.errors import EmbedError
 from ocr_embed.models import OcrDocument, write_json_atomic
@@ -98,7 +98,7 @@ def verify_documents(
                 found = sum(1 for count in hits.values() if count > 0)
                 page_ok = (
                     diff_ratio <= options.pixel_tolerance
-                    and len(text) > 0
+                    and (len(text) > 0 or not terms)
                     and found == len(terms)
                 )
                 ok = ok and page_ok
@@ -167,8 +167,19 @@ def collect_search_terms(
 
 
 def search_hits(page: pymupdf.Page, term: str) -> int:
-    """Count search hits, falling back to a prefix for very long lines."""
+    """Count search hits, falling back to prefixes for wrapped lines.
+
+    Long OCR strings can span multiple inserted lines, and table cells can
+    wrap after a few characters. Try progressively shorter prefixes so the
+    check still verifies that search works.
+    """
     hits = len(page.search_for(term, flags=SEARCH_FLAGS))
-    if hits == 0 and len(term) > SEARCH_PREFIX_LEN:
-        hits = len(page.search_for(term[:SEARCH_PREFIX_LEN], flags=SEARCH_FLAGS))
+    if hits == 0:
+        for length in SEARCH_PREFIX_LENGTHS:
+            if len(term) > length:
+                hits = len(
+                    page.search_for(term[:length], flags=SEARCH_FLAGS)
+                )
+                if hits:
+                    break
     return hits

@@ -143,8 +143,15 @@ def _encode_tounicode_destination(text: str) -> str:
 
 
 def _normalize_tounicode_destination(value: str) -> str:
-    """Normalize compatibility ideographs in a CMap destination."""
+    """Normalize compatibility ideographs in a CMap destination.
+
+    Only compatibility ideographs are normalized. Applying NFKC to every
+    destination would also convert full-width punctuation and Latin letters,
+    which changes the extracted text from the OCR result.
+    """
     text = _decode_tounicode_destination(value)
+    if not any(_is_compatibility_codepoint(ord(char)) for char in text):
+        return value
     normalized = unicodedata.normalize("NFKC", text)
     if normalized == text:
         return value
@@ -160,11 +167,13 @@ def _expand_bfrange(start: int, end: int, destination: int) -> list[str]:
     """
     entries: list[str] = []
     for offset, source in enumerate(range(start, end + 1)):
-        text = chr(destination + offset)
-        normalized = unicodedata.normalize("NFKC", text)
+        codepoint = destination + offset
+        text = chr(codepoint)
+        if _is_compatibility_codepoint(codepoint):
+            text = unicodedata.normalize("NFKC", text)
         entries.append(
             f"<{source:04X}> <{source:04X}> "
-            f"<{_encode_tounicode_destination(normalized)}>"
+            f"<{_encode_tounicode_destination(text)}>"
         )
     return entries
 

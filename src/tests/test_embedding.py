@@ -143,6 +143,37 @@ class EmbeddingTests(unittest.TestCase):
                         len(out_doc[0].search_for(term)), 1
                     )
 
+    def test_fullwidth_punctuation_is_preserved(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "source.pdf"
+            output = Path(temp_dir) / "output.pdf"
+
+            doc = pymupdf.open()
+            doc.new_page(width=400, height=200)
+            doc.save(str(source))
+            doc.close()
+
+            text = "り除き，三角測量"
+            document = OcrDocument(
+                source_pdf=str(source),
+                engine="test",
+                pages=[
+                    OcrPage(
+                        page_index=0,
+                        image_width=1000,
+                        image_height=1000,
+                        items=[OcrItem(text, 50, 400, 900, 100)],
+                    )
+                ],
+            )
+            embed_document(source, document, output)
+            with pymupdf.open(output) as out_doc:
+                extracted = out_doc[0].get_text("text").strip()
+                self.assertIn(text, extracted)
+                self.assertGreaterEqual(
+                    len(out_doc[0].search_for(text)), 1
+                )
+
     def test_page_count_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             source = Path(temp_dir) / "source.pdf"
