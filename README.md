@@ -60,22 +60,29 @@ conda install -c conda-forge tesseract
 sudo apt install tesseract-ocr tesseract-ocr-jpn
 ```
 
-You can also run `python -m ocr_embed` from the `src` directory without
-installing the package.
+When the package is installed with `pip install -e src`, `python -m ocr_embed`
+works from the repository root in every terminal. Without installing it,
+export the path once per shell session (`export PYTHONPATH=src`; in PowerShell,
+`$env:PYTHONPATH = "src"`) or prefix each command with `PYTHONPATH=src`. The
+prefix applies only to that command.
 
 ## 4. Quick Start
+
+Run the commands from the repository root. The default `./work` and `./out`
+directories are created relative to the current directory. The examples assume
+the editable install above; if you skipped it, use the `PYTHONPATH=src` setup
+described in Section 3.
 
 ### 4.1. Full run with Tesseract
 
 ```bash
-cd src
 python -m ocr_embed all --input-pdf path-to-the.pdf
 ```
 
 ### 4.2. Full run with DeepSeek (API key from an environment variable)
 
-Set `DEEPSEEK_API_KEY` in the current terminal, then run the command from
-`src`. The key is kept in memory and is not written to the repository.
+Set `DEEPSEEK_API_KEY` in the current terminal, then run the command from the
+repository root. The key is kept in memory and is not written to the repository.
 
 #### Linux (bash)
 
@@ -86,7 +93,6 @@ read -r -s DEEPSEEK_API_KEY
 printf "\n"
 export DEEPSEEK_API_KEY
 
-cd src
 python -m ocr_embed all --engine deepseek --ocr-purpose rich_layout_recognition --input-pdf path-to-the.pdf
 ```
 
@@ -97,13 +103,12 @@ python -m ocr_embed all --engine deepseek --ocr-purpose rich_layout_recognition 
 $secure = Read-Host "DeepSeek API key" -AsSecureString
 $env:DEEPSEEK_API_KEY = [System.Net.NetworkCredential]::new("", $secure).Password
 
-cd src
 python -m ocr_embed all --engine deepseek --ocr-purpose rich_layout_recognition --input-pdf path-to-the.pdf
 ```
 
 `export` applies only to the current terminal session. For non-interactive
 runs, `--api-key-file` avoids the environment variable; on Linux, create the
-file with mode `600` (for example, `chmod 600 ~/.deepseek_api_key`).
+file with mode `600` (for example, `chmod 600 ~/.deepseek_api_key_ocr`).
 
 ## 5. Command Reference
 
@@ -260,18 +265,18 @@ $$
 .
 ├── docs/             # reference material
 ├── experiment/       # verification, comparison, and measurement data
+├── out/              # generated searchable PDFs (default)
 ├── src/              # production implementation (ocr_embed package)
 │   ├── pyproject.toml
 │   ├── ocr_embed/
 │   └── tests/
-└── src_trial/        # prototype (single script)
+└── work/             # OCR JSON and page images (default)
 ```
 
 ## 10. Development
 
 ```bash
-cd src
-python -m unittest discover -s tests -t . -v
+python -m unittest discover -s src/tests -t src -v
 ```
 
 Main modules:
@@ -300,10 +305,3 @@ Main modules:
   to usage fees and rate limits.
 - PyMuPDF is licensed under AGPLv3. Check the license terms before
   redistributing or using it commercially.
-
-## 12. Relationship to the Prototype
-
-`src_trial/` is a single-script prototype created before the production
-implementation. Its CLI option names and processing are broadly the same, but
-the production version adds schema validation, atomic saves, retries, and
-subcommands.
