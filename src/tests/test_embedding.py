@@ -174,6 +174,37 @@ class EmbeddingTests(unittest.TestCase):
                     len(out_doc[0].search_for(text)), 1
                 )
 
+    def test_subscript_digits_are_embedded_as_ascii(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "source.pdf"
+            output = Path(temp_dir) / "output.pdf"
+
+            doc = pymupdf.open()
+            doc.new_page(width=300, height=200)
+            doc.save(str(source))
+            doc.close()
+
+            text = "C₁に加わる電圧"
+            document = OcrDocument(
+                source_pdf=str(source),
+                engine="test",
+                pages=[
+                    OcrPage(
+                        page_index=0,
+                        image_width=1000,
+                        image_height=1000,
+                        items=[OcrItem(text, 100, 200, 800, 100)],
+                    )
+                ],
+            )
+            embed_document(source, document, output)
+            with pymupdf.open(output) as out_doc:
+                extracted = out_doc[0].get_text("text").strip()
+                self.assertIn("C1に加わる電圧", extracted)
+                self.assertGreaterEqual(
+                    len(out_doc[0].search_for("C1に加わる")), 1
+                )
+
     def test_page_count_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             source = Path(temp_dir) / "source.pdf"

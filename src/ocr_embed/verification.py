@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -167,11 +168,12 @@ def collect_search_terms(
 
 
 def search_hits(page: pymupdf.Page, term: str) -> int:
-    """Count search hits, falling back to prefixes for wrapped lines.
+    """Count search hits, falling back for wrapped and vertical text.
 
-    Long OCR strings can span multiple inserted lines, and table cells can
-    wrap after a few characters. Try progressively shorter prefixes so the
-    check still verifies that search works.
+    Long OCR strings can span multiple inserted lines, table cells can wrap
+    after a few characters, and vertical headers are extracted one character
+    per line. Try progressively shorter prefixes, then compare the normalized
+    extracted text as a last resort.
     """
     hits = len(page.search_for(term, flags=SEARCH_FLAGS))
     if hits == 0:
@@ -182,4 +184,11 @@ def search_hits(page: pymupdf.Page, term: str) -> int:
                 )
                 if hits:
                     break
+    if hits == 0:
+        needle = unicodedata.normalize("NFKC", "".join(term.split()))
+        haystack = unicodedata.normalize(
+            "NFKC", "".join(page.get_text("text").split())
+        )
+        if needle and needle in haystack:
+            hits = 1
     return hits

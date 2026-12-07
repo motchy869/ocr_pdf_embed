@@ -280,6 +280,8 @@ $$
   its own baseline. `--max-font-size` caps extremely tall boxes.
 - Compatibility ideographs in the font's `/ToUnicode` CMap are normalized to
   their canonical forms so that text extraction and search work.
+- Unicode subscript and superscript digits are embedded as ASCII digits so
+  formula-heavy pages remain searchable.
 - The embedded font is subset, and the PDF is saved atomically (temporary file,
   then rename).
 

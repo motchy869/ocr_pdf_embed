@@ -39,6 +39,9 @@ FONT_SUBSET_FALLBACK = (
     " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
     ".,;:!?-()[]{}\"'"
 )
+SUBSCRIPT_SUPERSCRIPT_DIGITS = str.maketrans(
+    "₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹", "01234567890123456789"
+)
 BFCHAR_PATTERN = re.compile(
     r"^<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>$"
 )
@@ -321,7 +324,7 @@ def embed_document(
         " ".join(item.text.split())
         for page in document.pages
         for item in page.items
-    )
+    ).translate(SUBSCRIPT_SUPERSCRIPT_DIGITS)
     try:
         font, font_buffer = _subset_font(options.font_file, used_text)
     except Exception as exc:  # noqa: BLE001 - font loading has many failure modes
@@ -503,7 +506,9 @@ def _insert_page_items(
     chars = 0
     failure_reports = 0
     for item in items:
-        text = " ".join(item.text.split())
+        text = " ".join(item.text.split()).translate(
+            SUBSCRIPT_SUPERSCRIPT_DIGITS
+        )
         if not text:
             skipped += 1
             continue
