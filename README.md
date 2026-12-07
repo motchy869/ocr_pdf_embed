@@ -183,6 +183,30 @@ ocr-embed verify --source-pdf PATH --searchable-pdf PATH --ocr-json PATH [option
 
 Exit codes are `0` (OK), `2` (verification failed), and `1` (runtime error).
 
+### 5.5. Large PDFs (chunked DeepSeek OCR)
+
+The `ocr-embed` commands send the whole PDF to the DeepSeek API. For large
+books, `scripts/ocr_book.py` splits the PDF into page chunks, OCRs them with
+resumable progress, repairs pages that hit the output limit by re-OCRing them
+in horizontal bands, and merges the chunk JSONs:
+
+```bash
+python scripts/ocr_book.py \
+  --input-pdf work/book.pdf \
+  --chunk-size 5 \
+  --embed \
+  --verify
+```
+
+Intermediate chunks, OCR JSONs, and raw responses are written under
+`work/<input-stem>/`; the searchable PDF and verification report are written
+under `out/`. Use `--max-chunks N` to process the book in batches,
+`--merge-only` to merge existing chunk JSONs, and `--force` to re-OCR or
+overwrite. Truncated pages are repaired with `--fallback-bands` horizontal
+bands (default: 4); increase it if a page still hits the output limit. The
+script uses `~/.deepseek_api_key_ocr` when it exists; otherwise it falls back
+to the `DEEPSEEK_API_KEY` environment variable.
+
 ## 6. DeepSeek OCR API
 
 - Endpoint: `POST https://api.deepseek.com/v1/tools/ocr`
@@ -290,6 +314,7 @@ Main modules:
 | `ocr_embed/embedding.py` | Transparent text embedding |
 | `ocr_embed/verification.py` | Verification |
 | `ocr_embed/cli.py` | Subcommand CLI |
+| `scripts/ocr_book.py` | Chunked OCR workflow for large PDFs |
 
 ## 11. Limitations and Caveats
 
