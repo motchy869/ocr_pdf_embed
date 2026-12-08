@@ -278,11 +278,15 @@ def response_to_document(
 
     pages: list[OcrPage] = []
     total_items = 0
+    failed_pages = 0
     for page in sorted(raw_pages, key=lambda item: int(item.get("index", 0))):
         index = int(page.get("index", len(pages)))
+        text = str(page.get("text", ""))
         if page.get("finish_reason") == "length":
             LOGGER.warning("page %d was truncated", index + 1)
-        items = parse_page_text(str(page.get("text", "")))
+        if page.get("finish_reason") == "length" or not text.strip():
+            failed_pages += 1
+        items = parse_page_text(text)
         total_items += len(items)
         pages.append(
             OcrPage(
@@ -292,7 +296,7 @@ def response_to_document(
                 items=items,
             )
         )
-    if total_items == 0:
+    if total_items == 0 and failed_pages < len(raw_pages):
         raise EngineError(
             "no <|ref|>/<|box|> spans found in the OCR response; "
             "use --ocr-purpose rich_layout_recognition"

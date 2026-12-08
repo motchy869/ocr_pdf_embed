@@ -48,6 +48,7 @@ DEFAULT_FALLBACK_BANDS = 4
 DEFAULT_PURPOSE = "rich_layout_recognition"
 DEFAULT_KEY_FILE = Path.home() / ".deepseek_api_key_ocr"
 DEDUPE_TOLERANCE = 2.0
+BLANK_PAGE_INK_RATIO = 0.01
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,6 +220,22 @@ def _drop_contained_prefix_items(items: list[OcrItem]) -> list[OcrItem]:
     return kept
 
 
+def _page_ink_ratio(path: Path, index: int, dpi: int = 36) -> float:
+    """Return the fraction of dark pixels on one page.
+
+    Nearly blank pages need no OCR retry when the model returns no text.
+    """
+    try:
+        with pymupdf.open(path) as doc:
+            pixmap = doc[index].get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY)
+    except Exception:  # noqa: BLE001 - a render failure should not skip repair
+        return 1.0
+    samples = pixmap.samples
+    if not samples:
+        return 1.0
+    return sum(1 for value in samples if value < 200) / len(samples)
+
+
 def _repair_incomplete_pages(
     paths: BookPaths,
     chunk: Chunk,
@@ -229,7 +246,8 @@ def _repair_incomplete_pages(
 
     Truncated pages lose their tail because the model hit the output limit.
     Empty pages lose everything because the API returned an empty response.
-    Both are re-extracted one page at a time in bands.
+    Pages the model answered with an image reference only also lose all text,
+    so they are retried too unless the scan is nearly blank.
     """
     response = chunk_response_path(paths, chunk)
     reasons: dict[int, str] = {}
@@ -237,6 +255,15 @@ def _repair_incomplete_pages(
         reasons.setdefault(local_index, "truncated")
     for local_index in _empty_page_indices(response):
         reasons.setdefault(local_index, "empty")
+    for local_index, page in enumerate(document.pages):
+        if any(item.text.strip() for item in page.items):
+            continue
+        if (
+            _page_ink_ratio(chunk.path, local_index)
+            < BLANK_PAGE_INK_RATIO
+        ):
+            continue
+        reasons.setdefault(local_index, "no text items")
     if not reasons:
         return
     paths.fallback_dir.mkdir(parents=True, exist_ok=True)

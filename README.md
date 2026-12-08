@@ -205,10 +205,12 @@ under `out/`. Use `--max-chunks N` to process the book in batches,
 `--merge-only` to merge existing chunk JSONs, and `--force` to re-OCR or
 overwrite. Truncated pages are repaired with `--fallback-bands` horizontal
 bands (default: 4); increase it if a page still hits the output limit. Pages
-whose API response text is empty are repaired the same way, and the single-page
-fallback is retried up to `--retries` times (default: 3) when it also returns no
-text. The script uses `~/.deepseek_api_key_ocr` when it exists; otherwise it
-falls back to the `DEEPSEEK_API_KEY` environment variable.
+whose API response text is empty are repaired the same way, and so are pages
+the model answered with an image reference only (no text spans), unless the
+scan is nearly blank. The single-page fallback is retried up to `--retries`
+times (default: 3) when it also returns no text. The script uses
+`~/.deepseek_api_key_ocr` when it exists; otherwise it falls back to the
+`DEEPSEEK_API_KEY` environment variable.
 
 ## 6. DeepSeek OCR API
 
