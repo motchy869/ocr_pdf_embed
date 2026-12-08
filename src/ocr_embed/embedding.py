@@ -39,8 +39,37 @@ FONT_SUBSET_FALLBACK = (
     " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
     ".,;:!?-()[]{}\"'"
 )
-SUBSCRIPT_SUPERSCRIPT_DIGITS = str.maketrans(
-    "₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹", "01234567890123456789"
+SUBSCRIPT_SUPERSCRIPT_TRANSLATION = str.maketrans(
+    {
+        # Subscript and superscript digits.
+        **{src: dst for src, dst in zip("₀₁₂₃₄₅₆₇₈₉", "0123456789")},
+        **{src: dst for src, dst in zip("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")},
+        # Subscript and superscript signs.
+        "₊": "+",
+        "₋": "-",
+        "₌": "=",
+        "₍": "(",
+        "₎": ")",
+        "⁺": "+",
+        "⁻": "-",
+        "⁼": "=",
+        "⁽": "(",
+        "⁾": ")",
+        # Subscript Latin and Greek letters (not covered by NFKC).
+        **{
+            src: dst
+            for src, dst in zip("ₐₑₒₓₔₕₖₗₘₙₚₛₜ", "aeoxehklmnpst")
+        },
+        **{
+            src: dst
+            for src, dst in zip("ᵢᵣᵤᵥᵦᵧᵨᵩᵪ", "iruvβγρφχ")
+        },
+        "ⁱ": "i",
+        "ⁿ": "n",
+        # Placeholder and stray combining accent.
+        "☐": "□",
+        "\u0302": "^",
+    }
 )
 BFCHAR_PATTERN = re.compile(
     r"^<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>$"
@@ -320,11 +349,14 @@ def embed_document(
     if input_pdf.resolve() == output_pdf.resolve():
         raise EmbedError("output PDF must differ from the input PDF")
 
-    used_text = "".join(
-        " ".join(item.text.split())
-        for page in document.pages
-        for item in page.items
-    ).translate(SUBSCRIPT_SUPERSCRIPT_DIGITS)
+    used_text = unicodedata.normalize(
+        "NFC",
+        "".join(
+            " ".join(item.text.split())
+            for page in document.pages
+            for item in page.items
+        ),
+    ).translate(SUBSCRIPT_SUPERSCRIPT_TRANSLATION)
     try:
         font, font_buffer = _subset_font(options.font_file, used_text)
     except Exception as exc:  # noqa: BLE001 - font loading has many failure modes
@@ -506,9 +538,9 @@ def _insert_page_items(
     chars = 0
     failure_reports = 0
     for item in items:
-        text = " ".join(item.text.split()).translate(
-            SUBSCRIPT_SUPERSCRIPT_DIGITS
-        )
+        text = unicodedata.normalize(
+            "NFC", " ".join(item.text.split())
+        ).translate(SUBSCRIPT_SUPERSCRIPT_TRANSLATION)
         if not text:
             skipped += 1
             continue

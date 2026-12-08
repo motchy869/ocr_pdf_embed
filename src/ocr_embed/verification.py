@@ -23,6 +23,17 @@ LOGGER = logging.getLogger(__name__)
 
 SEARCH_FLAGS = pymupdf.TEXTFLAGS_TEXT
 
+#: Unicode minus and hyphen variants folded to ASCII ``-`` for text matching.
+MINUS_VARIANTS = str.maketrans(
+    {
+        "\u2010": "-",
+        "\u2011": "-",
+        "\u2012": "-",
+        "\u2212": "-",
+        "\u2044": "/",
+    }
+)
+
 
 @dataclass(slots=True)
 class VerifyOptions:
@@ -167,6 +178,17 @@ def collect_search_terms(
     return sorted(candidates, key=len, reverse=True)[:limit]
 
 
+def _normalize_search_text(text: str) -> str:
+    """Normalize text for the substring fallback.
+
+    NFKC expands superscript and subscript characters, and the embedded text
+    uses ASCII signs, so Unicode minus and hyphen variants are folded to ``-``
+    as well.
+    """
+    normalized = unicodedata.normalize("NFKC", "".join(text.split()))
+    return normalized.translate(MINUS_VARIANTS)
+
+
 def search_hits(page: pymupdf.Page, term: str) -> int:
     """Count search hits, falling back for wrapped and vertical text.
 
@@ -185,10 +207,8 @@ def search_hits(page: pymupdf.Page, term: str) -> int:
                 if hits:
                     break
     if hits == 0:
-        needle = unicodedata.normalize("NFKC", "".join(term.split()))
-        haystack = unicodedata.normalize(
-            "NFKC", "".join(page.get_text("text").split())
-        )
+        needle = _normalize_search_text(term)
+        haystack = _normalize_search_text(page.get_text("text"))
         if needle and needle in haystack:
             hits = 1
     return hits
