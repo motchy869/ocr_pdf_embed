@@ -187,8 +187,9 @@ Exit codes are `0` (OK), `2` (verification failed), and `1` (runtime error).
 
 The `ocr-embed` commands send the whole PDF to the DeepSeek API. For large
 books, `scripts/ocr_book.py` splits the PDF into page chunks, OCRs them with
-resumable progress, repairs pages that hit the output limit by re-OCRing them
-in horizontal bands, and merges the chunk JSONs:
+resumable progress, repairs pages that hit the output limit or come back with an
+empty response by re-OCRing them in horizontal bands, and merges the chunk
+JSONs:
 
 ```bash
 python scripts/ocr_book.py \
@@ -203,9 +204,11 @@ Intermediate chunks, OCR JSONs, and raw responses are written under
 under `out/`. Use `--max-chunks N` to process the book in batches,
 `--merge-only` to merge existing chunk JSONs, and `--force` to re-OCR or
 overwrite. Truncated pages are repaired with `--fallback-bands` horizontal
-bands (default: 4); increase it if a page still hits the output limit. The
-script uses `~/.deepseek_api_key_ocr` when it exists; otherwise it falls back
-to the `DEEPSEEK_API_KEY` environment variable.
+bands (default: 4); increase it if a page still hits the output limit. Pages
+whose API response text is empty are repaired the same way, and the single-page
+fallback is retried up to `--retries` times (default: 3) when it also returns no
+text. The script uses `~/.deepseek_api_key_ocr` when it exists; otherwise it
+falls back to the `DEEPSEEK_API_KEY` environment variable.
 
 ## 6. DeepSeek OCR API
 
@@ -222,6 +225,8 @@ to the `DEEPSEEK_API_KEY` environment variable.
 - On dense pages, `--bands 3` splits the page into horizontal bands, which makes
   output-length truncation less likely.
 - A warning is emitted when the response `finish_reason` is `length`.
+- An empty `text` field with `finish_reason=stop` also occurs occasionally;
+  `scripts/ocr_book.py` treats such pages as failed and re-OCRs them.
 
 The API key is read from the `DEEPSEEK_API_KEY` environment variable (change it
 with `--api-key-env`). `--api-key-file` is also available. The key is never

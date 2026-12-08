@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -11,7 +13,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from ocr_embed.models import OcrItem
-from scripts.ocr_book import _drop_contained_prefix_items
+from scripts.ocr_book import _drop_contained_prefix_items, _empty_page_indices
 
 
 class OcrBookTests(unittest.TestCase):
@@ -46,6 +48,22 @@ class OcrBookTests(unittest.TestCase):
         self.assertIn(full, kept)
         self.assertNotIn(first_line, kept)
         self.assertIn(table_one, kept)
+
+    def test_empty_page_indices(self) -> None:
+        payload = {
+            "pages": [
+                {"text": "ok", "finish_reason": "stop"},
+                {"text": "", "finish_reason": "stop"},
+                {"text": "   ", "finish_reason": "stop"},
+                {"finish_reason": "stop"},
+                {"text": "tail", "finish_reason": "length"},
+            ]
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "response.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            self.assertEqual(_empty_page_indices(path), [1, 2, 3])
+            self.assertEqual(_empty_page_indices(Path(tmp) / "none.json"), [])
 
 
 if __name__ == "__main__":

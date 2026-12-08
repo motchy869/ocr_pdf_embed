@@ -1,9 +1,10 @@
 """Chunked DeepSeek OCR workflow for large scanned PDFs.
 
 The script splits a PDF into page chunks, OCRs each chunk with the DeepSeek
-engine, repairs pages that hit ``finish_reason=length`` by re-OCRing them in
-horizontal bands, and merges the chunk JSONs into one OCR document. It can
-optionally embed the invisible text layer and run verification.
+engine, repairs pages that hit ``finish_reason=length`` or that came back with
+an empty response by re-OCRing them in horizontal bands, and merges the chunk
+JSONs into one OCR document. It can optionally embed the invisible text layer
+and run verification.
 
 The workflow is resumable: chunks with an existing, page-count-valid OCR JSON
 are skipped unless ``--force`` is given.
@@ -164,6 +165,26 @@ def _truncated_page_indices(path: Path) -> list[int]:
     ]
 
 
+def _empty_page_indices(path: Path) -> list[int]:
+    """Return chunk-local page indices whose response text is empty.
+
+    The API occasionally answers a page with an empty string while reporting
+    ``finish_reason=stop``. Such pages contain no OCR items, so they must be
+    re-OCR'd just like truncated ones.
+    """
+    if not path.is_file():
+        return []
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    return [
+        index
+        for index, page in enumerate(payload.get("pages", []))
+        if isinstance(page, dict) and not str(page.get("text", "")).strip()
+    ]
+
+
 def _drop_contained_prefix_items(items: list[OcrItem]) -> list[OcrItem]:
     """Drop short items fully contained in a longer item with the same prefix.
 
@@ -198,23 +219,34 @@ def _drop_contained_prefix_items(items: list[OcrItem]) -> list[OcrItem]:
     return kept
 
 
-def _repair_truncated_pages(
+def _repair_incomplete_pages(
     paths: BookPaths,
     chunk: Chunk,
     document: OcrDocument,
     args: argparse.Namespace,
 ) -> None:
-    """Re-OCR truncated chunk pages in horizontal bands and replace them."""
+    """Re-OCR truncated or empty chunk pages in horizontal bands.
+
+    Truncated pages lose their tail because the model hit the output limit.
+    Empty pages lose everything because the API returned an empty response.
+    Both are re-extracted one page at a time in bands.
+    """
     response = chunk_response_path(paths, chunk)
-    page_indices = _truncated_page_indices(response)
-    if not page_indices:
+    reasons: dict[int, str] = {}
+    for local_index in _truncated_page_indices(response):
+        reasons.setdefault(local_index, "truncated")
+    for local_index in _empty_page_indices(response):
+        reasons.setdefault(local_index, "empty")
+    if not reasons:
         return
     paths.fallback_dir.mkdir(parents=True, exist_ok=True)
-    for local_index in page_indices:
+    for local_index in sorted(reasons):
+        reason = reasons[local_index]
         if local_index >= len(document.pages):
             LOGGER.warning(
-                "%s: truncated page %d is outside the OCR document",
+                "%s: %s page %d is outside the OCR document",
                 chunk.path.name,
+                reason,
                 local_index + 1,
             )
             continue
@@ -229,8 +261,9 @@ def _repair_truncated_pages(
             page.save(page_pdf, garbage=3, deflate=True)
             page.close()
         LOGGER.info(
-            "%s: re-OCR page %d with %d bands",
+            "%s: re-OCR %s page %d with %d bands",
             chunk.path.name,
+            reason,
             page_number,
             args.fallback_bands,
         )
@@ -248,16 +281,31 @@ def _repair_truncated_pages(
                 timeout=args.timeout,
             )
         )
-        run_extract(page_pdf, page_json, engine, paths.fallback_dir / "pages")
-        fallback = load_document(page_json)
-        if len(fallback.pages) != 1:
-            LOGGER.warning(
-                "%s: fallback OCR returned %d pages, skipping",
-                page_pdf.name,
-                len(fallback.pages),
-            )
+        attempts = max(1, args.retries)
+        page_info = None
+        for attempt in range(1, attempts + 1):
+            run_extract(page_pdf, page_json, engine, paths.fallback_dir / "pages")
+            fallback = load_document(page_json)
+            if len(fallback.pages) != 1:
+                LOGGER.warning(
+                    "%s: fallback OCR returned %d pages, skipping",
+                    page_pdf.name,
+                    len(fallback.pages),
+                )
+                page_info = None
+                break
+            page_info = fallback.pages[0]
+            if any(item.text.strip() for item in page_info.items):
+                break
+            if attempt < attempts:
+                LOGGER.warning(
+                    "%s: fallback OCR returned no text (attempt %d/%d)",
+                    page_pdf.name,
+                    attempt,
+                    attempts,
+                )
+        if page_info is None:
             continue
-        page_info = fallback.pages[0]
         page_info.page_index = local_index
         page_info.items = _drop_contained_prefix_items(page_info.items)
         document.pages[local_index] = page_info
@@ -328,7 +376,7 @@ def ocr_chunks(
         run_extract(chunk.path, target, engine, paths.work_dir / "pages")
         if args.bands == 1:
             document = load_document(target)
-            _repair_truncated_pages(paths, chunk, document, args)
+            _repair_incomplete_pages(paths, chunk, document, args)
         done += 1
 
 
@@ -462,8 +510,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_FALLBACK_BANDS,
         help=(
-            "bands used to repair pages that hit finish_reason=length "
-            f"(default: {DEFAULT_FALLBACK_BANDS})"
+            "bands used to repair pages that hit finish_reason=length or "
+            f"returned no text (default: {DEFAULT_FALLBACK_BANDS})"
         ),
     )
     parser.add_argument("--band-dpi", type=int, default=DEFAULT_BAND_DPI)
