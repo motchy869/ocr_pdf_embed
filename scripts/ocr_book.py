@@ -283,10 +283,12 @@ def _repair_incomplete_pages(
         page_json = paths.fallback_dir / f"{stem}.ocr.json"
         response_base = paths.fallback_dir / f"{stem}.response.json"
         with pymupdf.open(chunk.path) as source:
-            page = pymupdf.open()
-            page.insert_pdf(source, from_page=local_index, to_page=local_index)
-            page.save(page_pdf, garbage=3, deflate=True)
-            page.close()
+            page_doc = pymupdf.open()
+            page_doc.insert_pdf(
+                source, from_page=local_index, to_page=local_index
+            )
+            page_doc.save(page_pdf, garbage=3, deflate=True)
+            page_doc.close()
         LOGGER.info(
             "%s: re-OCR %s page %d with %d bands",
             chunk.path.name,
